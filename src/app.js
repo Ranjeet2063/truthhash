@@ -429,6 +429,93 @@ function init() {
     );
   });
 
+  const CHECKOUT_CONFIG = {
+    salesEmail: "guptakumarranjeet150@gmail.com",
+    // Paste live Lemon Squeezy or Paddle checkout URLs here to enable instant card payment:
+    paymentLinks: {
+      pro: "",
+      api: "",
+      enterprise: "",
+    },
+    plans: {
+      pro: {
+        title: "TruthHash Pro — Founding US Offer",
+        price: "$19/mo locked in (regularly $29/mo)",
+        desc: "Unlimited signed certificates, branded audit PDFs, downloadable SVG proof badges, and pinned signer keys.",
+      },
+      api: {
+        title: "TruthHash Business API",
+        price: "$499/mo (USD)",
+        desc: "Batch signing & verification REST API, webhooks, team key registry, and tamper audit logs.",
+      },
+      enterprise: {
+        title: "TruthHash Enterprise",
+        price: "$2,500+/mo (Custom USD)",
+        desc: "HSM / KMS key custody, SOC 2 & HIPAA compliance exports, dedicated onboarding, and SLA.",
+      },
+    },
+  };
+
+  let activePlanKey = "pro";
+  const modal = $("checkout-modal");
+
+  function openCheckout(planKey) {
+    activePlanKey = CHECKOUT_CONFIG.plans[planKey] ? planKey : "pro";
+    const plan = CHECKOUT_CONFIG.plans[activePlanKey];
+    $("checkout-title").textContent = plan.title;
+    $("checkout-price").textContent = plan.price;
+    $("checkout-desc").textContent = plan.desc;
+    $("checkout-status").textContent = "";
+    const hasLink = Boolean(CHECKOUT_CONFIG.paymentLinks[activePlanKey]);
+    $("checkout-submit-btn").textContent = hasLink
+      ? "Continue to Secure Checkout"
+      : "Request Invoice & Activate";
+    modal.hidden = false;
+  }
+
+  function closeCheckout() {
+    modal.hidden = true;
+  }
+
+  document.querySelectorAll("[data-plan]").forEach((btn) => {
+    btn.addEventListener("click", () => openCheckout(btn.dataset.plan));
+  });
+
+  $("checkout-close-btn").addEventListener("click", closeCheckout);
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) closeCheckout();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !modal.hidden) closeCheckout();
+  });
+
+  $("checkout-submit-btn").addEventListener("click", () => {
+    const plan = CHECKOUT_CONFIG.plans[activePlanKey];
+    const directUrl = CHECKOUT_CONFIG.paymentLinks[activePlanKey];
+    if (directUrl) {
+      window.open(directUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const company = $("checkout-company").value.trim() || "Not specified";
+    const buyerEmail = $("checkout-email").value.trim() || "Not specified";
+    const notes = $("checkout-notes").value.trim() || "—";
+    const subject = encodeURIComponent(`TruthHash Order Request — ${plan.title}`);
+    const body = encodeURIComponent(
+      `Hi Ranjeet,\n\nI would like to activate ${plan.title} (${plan.price}).\n\nCompany: ${company}\nWork Email: ${buyerEmail}\nNotes: ${notes}\n\nPlease send the USD payment/invoice link.\n`
+    );
+    window.location.href = `mailto:${CHECKOUT_CONFIG.salesEmail}?subject=${subject}&body=${body}`;
+    $("checkout-status").textContent = `Opening your email client to send your order request to ${CHECKOUT_CONFIG.salesEmail}.`;
+  });
+
+  $("checkout-copy-btn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(CHECKOUT_CONFIG.salesEmail);
+      $("checkout-status").textContent = `Copied: ${CHECKOUT_CONFIG.salesEmail}`;
+    } catch {
+      $("checkout-status").textContent = `Email: ${CHECKOUT_CONFIG.salesEmail}`;
+    }
+  });
+
   ensureIdentity();
 }
 

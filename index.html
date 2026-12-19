@@ -199,13 +199,13 @@
         </div>
         <div class="price-card featured">
           <strong>Pro</strong>
-          <div class="price">$29<span>/mo</span></div>
+          <div class="price">$19<span>/mo Founding (reg. $29)</span></div>
           <ul class="price-list">
             <li>Unlimited signed certificates</li>
-            <li>Branded audit PDFs &amp; QR proofs</li>
+            <li>Branded audit PDFs &amp; SVG badges</li>
             <li>Key backup &amp; pinned signers</li>
           </ul>
-          <a class="btn btn-primary btn-sm" href="#workbench">Launch Pro Pilot</a>
+          <button class="btn btn-primary btn-sm" type="button" data-plan="pro">Launch Pro Pilot</button>
         </div>
         <div class="price-card">
           <strong>Business API</strong>
@@ -215,7 +215,7 @@
             <li>Webhooks &amp; team key registry</li>
             <li>Tamper audit logs</li>
           </ul>
-          <a class="btn btn-secondary btn-sm" href="#workbench">Request API Access</a>
+          <button class="btn btn-secondary btn-sm" type="button" data-plan="api">Request API Access</button>
         </div>
         <div class="price-card">
           <strong>Enterprise</strong>
@@ -225,11 +225,43 @@
             <li>SOC 2 / HIPAA compliance exports</li>
             <li>Dedicated SLA &amp; onboarding</li>
           </ul>
-          <a class="btn btn-secondary btn-sm" href="#workbench">Contact Sales</a>
+          <button class="btn btn-secondary btn-sm" type="button" data-plan="enterprise">Contact Sales</button>
         </div>
       </div>
     </section>
   </main>
+
+  <div class="modal-backdrop" id="checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="checkout-title" style="margin:0;">TruthHash Pro — Founding US Offer</h3>
+          <div class="muted" id="checkout-price">$19/mo locked in (regularly $29/mo)</div>
+        </div>
+        <button class="modal-close" id="checkout-close-btn" type="button" aria-label="Close">×</button>
+      </div>
+      <p class="muted" id="checkout-desc" style="margin:10px 0 12px;">
+        Enter your details below to receive your activation link &amp; USD invoice (card / ACH / corporate invoicing supported).
+      </p>
+      <div class="field">
+        <label for="checkout-company">Company / Firm Name</label>
+        <input id="checkout-company" type="text" placeholder="e.g. Acme Title &amp; Escrow LLC" />
+      </div>
+      <div class="field">
+        <label for="checkout-email">Work Email</label>
+        <input id="checkout-email" type="email" placeholder="you@company.com" />
+      </div>
+      <div class="field">
+        <label for="checkout-notes">Optional Notes (team size / volume)</label>
+        <input id="checkout-notes" type="text" placeholder="e.g. 5 team members, monthly invoices" />
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:16px;">
+        <button class="btn btn-primary btn-sm" id="checkout-submit-btn" type="button">Request Invoice &amp; Activate</button>
+        <button class="btn btn-secondary btn-sm" id="checkout-copy-btn" type="button">Copy Sales Email</button>
+      </div>
+      <div class="muted" id="checkout-status" style="margin-top:10px; font-size:0.82rem;"></div>
+    </div>
+  </div>
 
   <footer>
     <div class="container">
