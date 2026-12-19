@@ -6,7 +6,8 @@
   "private": true,
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "serve": "python3 -m http.server 8080 --directory ."
+    "serve": "python3 -m http.server 8080 --directory .",
+    "api": "node src/api-server.mjs"
   },
   "engines": {
     "node": ">=20"
