@@ -431,12 +431,12 @@ function init() {
 
   const CHECKOUT_CONFIG = {
     salesEmail: "guptakumarranjeet150@gmail.com",
-    // Paste ONLY your PUBLIC receiving wallet addresses below (NEVER paste private keys or recovery phrases):
+    // Account 1 PUBLIC receiving wallet addresses ONLY (never private keys or recovery phrases):
     cryptoWallets: {
+      base: "0xb0CAfcDaC8bcC240D473b2260aD891354245AD84",
+      erc20: "0xb0CAfcDaC8bcC240D473b2260aD891354245AD84",
+      stellar: "GAP5YJSTB6RJ3IH76KPYSRH435G5GPV4EAX5B2NF4HA3THMSGENCHTW2",
       trc20: "",
-      base: "",
-      erc20: "",
-      stellar: "",
     },
     networkLabels: {
       trc20: "USDT (TRC20 — Tron)",
