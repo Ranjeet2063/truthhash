@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TruthHash — Cryptographic Proof & Tamper-Detection Engine</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark">TH</span>
+        <span>TruthHash</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#workbench">Live Engine</a>
+        <a href="#buyers">Use Cases</a>
+        <a href="#pricing">Pricing</a>
+      </nav>
+      <button class="btn btn-primary btn-sm" id="hero-demo-btn-nav" type="button">Try Live Tamper Demo</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="badge">Zero-Server Math • Files Never Leave Your Device</div>
+      <h1>Mathematically prove any file is authentic — and catch a single flipped bit.</h1>
+      <p>
+        TruthHash signs documents, photos, invoices, and legal evidence with domain-separated SHA-256 Merkle Trees and ECDSA P-256 signatures. Detect tampering down to the exact byte range in milliseconds.
+      </p>
+      <div class="hero-actions">
+        <button class="btn btn-primary" id="hero-demo-btn" type="button">Run 1-Click Tamper Demo</button>
+        <a class="btn btn-secondary" href="#workbench">Sign or Verify a File</a>
+      </div>
+    </section>
+
+    <section class="workbench" id="workbench">
+      <div class="tabs no-print" role="tablist">
+        <button class="tab-btn active" data-tab="sign" role="tab">1. Sign &amp; Certify File</button>
+        <button class="tab-btn" data-tab="verify" role="tab">2. Verify &amp; Detect Tampering</button>
+        <button class="tab-btn" data-tab="identity" role="tab">3. Signing Identity</button>
+      </div>
+
+      <!-- SIGN PANEL -->
+      <div class="panel active" id="panel-sign">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Upload Any File to Certify</h3>
+            <p class="muted">Processed 100% locally in your browser using Web Crypto API.</p>
+            <label class="dropzone" id="sign-dropzone" for="sign-file-input">
+              <input id="sign-file-input" type="file" />
+              <div style="font-weight: 600; margin-bottom: 4px;">Drop PDF, image, contract, or video here</div>
+              <div class="muted" id="sign-file-label">or click to browse from your device</div>
+            </label>
+
+            <div class="field">
+              <label for="sign-chunk-size">Merkle Chunk Size (tamper localization precision)</label>
+              <select id="sign-chunk-size">
+                <option value="16384">16 KB (High precision)</option>
+                <option value="65536" selected>64 KB (Recommended)</option>
+                <option value="262144">256 KB (Compact certificate)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="sign-note">Audit Note / Reference ID (optional)</label>
+              <input id="sign-note" type="text" placeholder="e.g. Claim #US-88412 or Invoice #1042" />
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:16px;">
+              <button class="btn btn-primary" id="sign-action-btn" type="button">Sign &amp; Generate Certificate</button>
+              <button class="btn btn-secondary" id="sign-sample-btn" type="button">Use Sample Invoice</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Generated Proof Certificate</h3>
+            <p class="muted">Export this `.truthhash.json` proof alongside your file, or print an audit summary.</p>
+            <div id="sign-output" class="result-box">
+              <div class="muted">No file certified yet. Choose a file or click "Use Sample Invoice".</div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;" class="no-print">
+              <button class="btn btn-primary btn-sm" id="download-cert-btn" type="button" disabled>Download .truthhash.json</button>
+              <button class="btn btn-secondary btn-sm" id="send-to-verify-btn" type="button" disabled>Verify Now</button>
+              <button class="btn btn-danger btn-sm" id="tamper-test-btn" type="button" disabled>Simulate 1-Bit Tamper</button>
+              <button class="btn btn-secondary btn-sm" id="print-cert-btn" type="button" disabled>Print Audit Report</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VERIFY PANEL -->
+      <div class="panel" id="panel-verify">
+        <div class="grid-2">
+          <div class="card">
+            <h3>File to Check</h3>
+            <label class="dropzone" id="verify-file-dropzone" for="verify-file-input">
+              <input id="verify-file-input" type="file" />
+              <div style="font-weight: 600; margin-bottom: 4px;">Drop suspect or original file</div>
+              <div class="muted" id="verify-file-label">or click to choose file</div>
+            </label>
+
+            <div class="field">
+              <label for="pinned-fp-input">Pinned Trusted Signer Fingerprint (optional)</label>
+              <input id="pinned-fp-input" type="text" class="mono" placeholder="SHA-256 hex fingerprint to enforce signer identity" />
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Certificate (`.truthhash.json`)</h3>
+            <label class="dropzone" id="verify-cert-dropzone" for="verify-cert-input">
+              <input id="verify-cert-input" type="file" accept=".json,.truthhash.json,application/json" />
+              <div style="font-weight: 600; margin-bottom: 4px;">Drop .truthhash.json proof file</div>
+              <div class="muted" id="verify-cert-label">or paste certificate JSON below</div>
+            </label>
+
+            <div class="field">
+              <label for="verify-cert-json">Certificate JSON</label>
+              <textarea id="verify-cert-json" placeholder="Paste .truthhash.json contents here..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top: 16px; display:flex; gap:10px; flex-wrap:wrap;" class="no-print">
+          <button class="btn btn-primary" id="verify-action-btn" type="button">Run Mathematical Verification</button>
+        </div>
+
+        <div id="verify-output" class="result-box">
+          <div class="muted">Upload a file and certificate — or click "Run 1-Click Tamper Demo" above to test instantly.</div>
+        </div>
+      </div>
+
+      <!-- IDENTITY PANEL -->
+      <div class="panel" id="panel-identity">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Active Signing Identity (Local Browser Keystore)</h3>
+            <p class="muted">ECDSA P-256 private keys stay exclusively in your browser's localStorage.</p>
+            <div class="kv" id="identity-info"></div>
+            <div class="field">
+              <label for="identity-label-input">New Identity Label</label>
+              <input id="identity-label-input" type="text" placeholder="e.g. Acme Insurance Claims QA" />
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
+              <button class="btn btn-primary btn-sm" id="new-identity-btn" type="button">Generate New Keypair</button>
+              <button class="btn btn-secondary btn-sm" id="copy-fp-btn" type="button">Copy Fingerprint</button>
+              <button class="btn btn-secondary btn-sm" id="export-pub-btn" type="button">Export Public Key</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Cryptographic Guarantees</h3>
+            <div class="kv">
+              <div class="kv-label">Signature Scheme</div><div class="mono">ECDSA P-256 / SHA-256</div>
+              <div class="kv-label">Merkle Standard</div><div class="mono">RFC 6962 Domain-Separated</div>
+              <div class="kv-label">Canonicalization</div><div class="mono">Sorted-Key JSON UTF-8</div>
+              <div class="kv-label">Odd-Node Rule</div><div>Promoted without duplication</div>
+              <div class="kv-label">Data Privacy</div><div>100% client-side (0 uploads)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="buyers">
+      <h2>Built for High-Trust US &amp; Global Teams</h2>
+      <p class="section-sub">Stop guessing whether a PDF, invoice, claim photo, or legal screenshot was altered by AI or editing software.</p>
+      <div class="buyer-grid">
+        <div class="card">
+          <h3>Insurance &amp; Inspectors</h3>
+          <p class="muted">Certify damage photos and field reports on capture to stop fraudulent claims and speed up payouts.</p>
+        </div>
+        <div class="card">
+          <h3>Law Firms &amp; Escrow</h3>
+          <p class="muted">Protect wire-transfer instructions, signed contracts, and courtroom evidence with tamper-evident proofs.</p>
+        </div>
+        <div class="card">
+          <h3>HR, Fintech &amp; Creators</h3>
+          <p class="muted">Verify payslips, diplomas, invoices, and original media files without uploading private documents to third-party servers.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="pricing">
+      <h2>Simple, Transparent Pricing (USD)</h2>
+      <p class="section-sub">Zero storage fees — client-side math keeps costs near zero so you pay only for workflow &amp; compliance features.</p>
+      <div class="pricing-grid">
+        <div class="price-card">
+          <strong>Free</strong>
+          <div class="price">$0<span>/mo</span></div>
+          <ul class="price-list">
+            <li>Unlimited local verification</li>
+            <li>Client-side Merkle &amp; ECDSA checks</li>
+            <li>Single-bit tamper localization</li>
+          </ul>
+          <a class="btn btn-secondary btn-sm" href="#workbench">Start Free</a>
+        </div>
+        <div class="price-card featured">
+          <strong>Pro</strong>
+          <div class="price">$29<span>/mo</span></div>
+          <ul class="price-list">
+            <li>Unlimited signed certificates</li>
+            <li>Branded audit PDFs &amp; QR proofs</li>
+            <li>Key backup &amp; pinned signers</li>
+          </ul>
+          <a class="btn btn-primary btn-sm" href="#workbench">Launch Pro Pilot</a>
+        </div>
+        <div class="price-card">
+          <strong>Business API</strong>
+          <div class="price">$499<span>/mo</span></div>
+          <ul class="price-list">
+            <li>Batch signing &amp; verify REST API</li>
+            <li>Webhooks &amp; team key registry</li>
+            <li>Tamper audit logs</li>
+          </ul>
+          <a class="btn btn-secondary btn-sm" href="#workbench">Request API Access</a>
+        </div>
+        <div class="price-card">
+          <strong>Enterprise</strong>
+          <div class="price">$2,500+<span>/mo</span></div>
+          <ul class="price-list">
+            <li>HSM / KMS key custody</li>
+            <li>SOC 2 / HIPAA compliance exports</li>
+            <li>Dedicated SLA &amp; onboarding</li>
+          </ul>
+          <a class="btn btn-secondary btn-sm" href="#workbench">Contact Sales</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      TruthHash v1.0.0 — Zero-Server Cryptographic Authenticity Engine. Runs 100% locally via Web Crypto API.
+    </div>
+  </footer>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

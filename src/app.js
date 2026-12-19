@@ -1,0 +1,413 @@
+import {
+  formatBytes,
+  generateIdentity,
+  shortHash,
+  signFile,
+  verifyFile,
+} from "./crypto-core.js";
+
+const IDENTITY_STORAGE_KEY = "truthhash.identity.v1";
+
+const state = {
+  identity: null,
+  signFileBytes: null,
+  signFileName: "",
+  signFileType: "application/octet-stream",
+  lastCert: null,
+  verifyFileBytes: null,
+  verifyFileName: "",
+};
+
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function downloadBlob(content, filename, mimeType = "application/json") {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+  document.querySelectorAll(".panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.id === `panel-${tabName}`);
+  });
+}
+
+function wireDropzone(zoneEl, inputEl, onFile) {
+  zoneEl.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    zoneEl.classList.add("dragover");
+  });
+  zoneEl.addEventListener("dragleave", () => zoneEl.classList.remove("dragover"));
+  zoneEl.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    zoneEl.classList.remove("dragover");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) await onFile(file);
+  });
+  inputEl.addEventListener("change", async () => {
+    const file = inputEl.files?.[0];
+    if (file) await onFile(file);
+  });
+}
+
+function renderIdentity() {
+  const el = $("identity-info");
+  if (!state.identity) {
+    el.innerHTML = `<div class="muted">Initializing signing identity...</div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div class="kv-label">Label</div><div>${escapeHtml(state.identity.label)}</div>
+    <div class="kv-label">Algorithm</div><div class="mono">${escapeHtml(state.identity.algorithm)}</div>
+    <div class="kv-label">Fingerprint</div><div class="mono">${escapeHtml(state.identity.fingerprint)}</div>
+    <div class="kv-label">Created (UTC)</div><div class="mono">${escapeHtml(state.identity.createdAt)}</div>
+  `;
+}
+
+async function ensureIdentity() {
+  try {
+    const saved = localStorage.getItem(IDENTITY_STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed?.publicKeyJwk && parsed?.privateKeyJwk && parsed?.fingerprint) {
+        state.identity = parsed;
+        renderIdentity();
+        return;
+      }
+    }
+  } catch {
+    // Regenerate cleanly if localStorage is unavailable or corrupted
+  }
+  state.identity = await generateIdentity("Local TruthHash Signer");
+  try {
+    localStorage.setItem(IDENTITY_STORAGE_KEY, JSON.stringify(state.identity));
+  } catch {
+    // Ignore storage quota errors
+  }
+  renderIdentity();
+}
+
+function renderSignOutput(cert, elapsedMs) {
+  const { payload } = cert;
+  const box = $("sign-output");
+  box.className = "result-box verified";
+  box.innerHTML = `
+    <div class="result-title">✅ Certified &amp; Signed in ${elapsedMs.toFixed(1)} ms</div>
+    <div class="kv">
+      <div class="kv-label">File</div><div>${escapeHtml(payload.file.name)} (${formatBytes(payload.file.byteLength)})</div>
+      <div class="kv-label">Merkle Root</div><div class="mono">${escapeHtml(payload.file.merkleRoot)}</div>
+      <div class="kv-label">Chunks</div><div>${payload.file.leafCount} × ${formatBytes(payload.file.chunkSize)}</div>
+      <div class="kv-label">Issued At</div><div class="mono">${escapeHtml(payload.issuedAt)}</div>
+      <div class="kv-label">Signer FP</div><div class="mono">${escapeHtml(shortHash(payload.issuer.fingerprint, 14, 10))}</div>
+      <div class="kv-label">Audit Note</div><div>${escapeHtml(payload.note || "—")}</div>
+    </div>
+  `;
+  $("download-cert-btn").disabled = false;
+  $("send-to-verify-btn").disabled = false;
+  $("tamper-test-btn").disabled = false;
+  $("print-cert-btn").disabled = false;
+}
+
+function renderVerifyOutput(result, cert) {
+  const box = $("verify-output");
+  const isOk = result.verified;
+  box.className = `result-box ${isOk ? "verified" : "failed"}`;
+
+  const pills = [
+    ["Format", result.checks.formatValid],
+    ["Issuer Key", result.checks.fingerprintValid],
+    ["ECDSA Signature", result.checks.signatureValid],
+    ["File Size", result.checks.byteLengthMatch],
+    ["Merkle Root", result.checks.merkleRootMatch],
+  ];
+  if (result.checks.pinnedKeyMatch !== null) {
+    pills.push(["Pinned Signer", result.checks.pinnedKeyMatch]);
+  }
+
+  const pillsHtml = pills
+    .map(([label, ok]) => `<span class="pill ${ok ? "ok" : "bad"}">${ok ? "✓" : "✕"} ${escapeHtml(label)}</span>`)
+    .join("");
+
+  let chunkMapHtml = "";
+  const totalChunks = cert?.payload?.file?.leafCount || 0;
+  if (totalChunks > 0 && totalChunks <= 64) {
+    const badSet = new Set(result.tamperedChunks.map((c) => c.index));
+    const displayCount = Math.max(
+      totalChunks,
+      result.tamperedChunks.reduce((m, c) => Math.max(m, c.index + 1), 0)
+    );
+    chunkMapHtml = `
+      <div style="margin-top:14px; font-size:0.84rem; color: var(--text-muted);">
+        Chunk Integrity Map (green = unmodified, red = tampered):
+      </div>
+      <div class="chunk-map">
+        ${Array.from({ length: Math.min(displayCount, 64) }, (_, idx) => {
+          const isBad = badSet.has(idx);
+          return `<span class="chunk-cell ${isBad ? "tampered" : "clean"}" title="Chunk #${idx}">#${idx}</span>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  let tamperDetailsHtml = "";
+  if (result.tamperedChunks.length > 0) {
+    tamperDetailsHtml = `
+      <div style="margin-top:12px; font-size:0.84rem;">
+        <strong>Localized Tampered Regions:</strong>
+        <ul style="margin:6px 0 0; padding-left:18px;">
+          ${result.tamperedChunks
+            .slice(0, 10)
+            .map(
+              (c) =>
+                `<li class="mono">Chunk #${c.index} (${escapeHtml(c.reason)}): bytes ${c.startByte}–${c.endByte}</li>`
+            )
+            .join("")}
+        </ul>
+      </div>
+    `;
+  }
+
+  box.innerHTML = `
+    <div class="result-title">${isOk ? "✅" : "⚠️"} ${escapeHtml(result.status)}</div>
+    <div>${escapeHtml(result.summary)}</div>
+    <div class="checklist">${pillsHtml}</div>
+    ${
+      result.computedRoot
+        ? `<div class="kv">
+             <div class="kv-label">Computed Root</div><div class="mono">${escapeHtml(result.computedRoot)}</div>
+             <div class="kv-label">Signed Root</div><div class="mono">${escapeHtml(cert?.payload?.file?.merkleRoot || "—")}</div>
+           </div>`
+        : ""
+    }
+    ${tamperDetailsHtml}
+    ${chunkMapHtml}
+  `;
+}
+
+async function runSign() {
+  if (!state.signFileBytes) {
+    $("sign-output").className = "result-box failed";
+    $("sign-output").innerHTML = `<div class="result-title">⚠️ Select a file first</div><div class="muted">Upload a file or click "Use Sample Invoice".</div>`;
+    return;
+  }
+  await ensureIdentity();
+  const chunkSize = Number($("sign-chunk-size").value) || 65536;
+  const note = $("sign-note").value.trim();
+
+  const t0 = performance.now();
+  const cert = await signFile({
+    bytes: state.signFileBytes,
+    fileName: state.signFileName,
+    mimeType: state.signFileType,
+    identity: state.identity,
+    chunkSize,
+    includeChunkHashes: true,
+    note,
+  });
+  const elapsed = performance.now() - t0;
+
+  state.lastCert = cert;
+  renderSignOutput(cert, elapsed);
+}
+
+function loadSampleInvoice() {
+  const sampleText = [
+    "ACME ESCROW & TITLE SERVICES (USA)",
+    "Invoice #: INV-2026-88412",
+    "Date: 2026-12-19",
+    "Beneficiary: Acme Title Escrow Trust",
+    "Amount Due: $14,500.00 USD",
+    "Routing Ref: Verified Wire Instructions",
+    "",
+    "--- Padding for multi-chunk visual demo ---",
+    "A".repeat(20000),
+    "B".repeat(20000),
+    "C".repeat(20000),
+  ].join("\n");
+  state.signFileBytes = new TextEncoder().encode(sampleText);
+  state.signFileName = "acme-escrow-invoice-88412.txt";
+  state.signFileType = "text/plain";
+  $("sign-file-label").textContent = `${state.signFileName} (${formatBytes(state.signFileBytes.length)})`;
+  if (!$("sign-note").value) {
+    $("sign-note").value = "Invoice #INV-2026-88412 — Verified wire instructions";
+  }
+}
+
+async function runVerify() {
+  const output = $("verify-output");
+  if (!state.verifyFileBytes) {
+    output.className = "result-box failed";
+    output.innerHTML = `<div class="result-title">⚠️ Missing file</div><div>Please upload the file you want to verify.</div>`;
+    return;
+  }
+  const rawJson = $("verify-cert-json").value.trim();
+  if (!rawJson) {
+    output.className = "result-box failed";
+    output.innerHTML = `<div class="result-title">⚠️ Missing certificate</div><div>Please upload or paste the .truthhash.json certificate.</div>`;
+    return;
+  }
+  let cert;
+  try {
+    cert = JSON.parse(rawJson);
+  } catch {
+    output.className = "result-box failed";
+    output.innerHTML = `<div class="result-title">⚠️ Invalid JSON</div><div>Certificate text could not be parsed as valid JSON.</div>`;
+    return;
+  }
+  const pinned = $("pinned-fp-input").value.trim() || null;
+  const result = await verifyFile({
+    bytes: state.verifyFileBytes,
+    certificate: cert,
+    pinnedFingerprint: pinned,
+  });
+  renderVerifyOutput(result, cert);
+}
+
+async function runLiveTamperDemo() {
+  $("sign-chunk-size").value = "16384";
+  loadSampleInvoice();
+  await runSign();
+  if (!state.signFileBytes || !state.lastCert) return;
+
+  // Flip 1 single bit in chunk #1 (around byte 22000) to simulate invoice tampering
+  const tampered = state.signFileBytes.slice();
+  const tamperOffset = Math.min(22000, tampered.length - 1);
+  tampered[tamperOffset] ^= 0x01;
+
+  state.verifyFileBytes = tampered;
+  state.verifyFileName = `${state.signFileName} (1-bit altered)`;
+  $("verify-file-label").textContent = `${state.verifyFileName} (${formatBytes(tampered.length)})`;
+  $("verify-cert-json").value = JSON.stringify(state.lastCert, null, 2);
+  $("verify-cert-label").textContent = `${state.signFileName}.truthhash.json`;
+
+  switchTab("verify");
+  $("workbench").scrollIntoView({ behavior: "smooth", block: "start" });
+  await runVerify();
+}
+
+function init() {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  wireDropzone($("sign-dropzone"), $("sign-file-input"), async (file) => {
+    state.signFileBytes = new Uint8Array(await file.arrayBuffer());
+    state.signFileName = file.name;
+    state.signFileType = file.type || "application/octet-stream";
+    $("sign-file-label").textContent = `${file.name} (${formatBytes(file.size)})`;
+  });
+
+  wireDropzone($("verify-file-dropzone"), $("verify-file-input"), async (file) => {
+    state.verifyFileBytes = new Uint8Array(await file.arrayBuffer());
+    state.verifyFileName = file.name;
+    $("verify-file-label").textContent = `${file.name} (${formatBytes(file.size)})`;
+  });
+
+  wireDropzone($("verify-cert-dropzone"), $("verify-cert-input"), async (file) => {
+    const text = await file.text();
+    $("verify-cert-json").value = text;
+    $("verify-cert-label").textContent = `${file.name} (${formatBytes(file.size)})`;
+  });
+
+  $("sign-sample-btn").addEventListener("click", loadSampleInvoice);
+  $("sign-action-btn").addEventListener("click", runSign);
+  $("verify-action-btn").addEventListener("click", runVerify);
+
+  $("download-cert-btn").addEventListener("click", () => {
+    if (!state.lastCert) return;
+    downloadBlob(
+      JSON.stringify(state.lastCert, null, 2),
+      `${state.signFileName || "file"}.truthhash.json`
+    );
+  });
+
+  $("send-to-verify-btn").addEventListener("click", async () => {
+    if (!state.signFileBytes || !state.lastCert) return;
+    state.verifyFileBytes = state.signFileBytes.slice();
+    state.verifyFileName = state.signFileName;
+    $("verify-file-label").textContent = `${state.signFileName} (${formatBytes(state.signFileBytes.length)})`;
+    $("verify-cert-json").value = JSON.stringify(state.lastCert, null, 2);
+    $("verify-cert-label").textContent = `${state.signFileName}.truthhash.json`;
+    switchTab("verify");
+    await runVerify();
+  });
+
+  $("tamper-test-btn").addEventListener("click", async () => {
+    if (!state.signFileBytes || !state.lastCert) return;
+    const tampered = state.signFileBytes.slice();
+    const mid = Math.floor(tampered.length / 2);
+    tampered[mid] ^= 0x01;
+    state.verifyFileBytes = tampered;
+    state.verifyFileName = `${state.signFileName} (1-bit altered)`;
+    $("verify-file-label").textContent = `${state.verifyFileName} (${formatBytes(tampered.length)})`;
+    $("verify-cert-json").value = JSON.stringify(state.lastCert, null, 2);
+    $("verify-cert-label").textContent = `${state.signFileName}.truthhash.json`;
+    switchTab("verify");
+    await runVerify();
+  });
+
+  $("print-cert-btn").addEventListener("click", () => window.print());
+  $("hero-demo-btn").addEventListener("click", runLiveTamperDemo);
+  $("hero-demo-btn-nav").addEventListener("click", runLiveTamperDemo);
+
+  $("new-identity-btn").addEventListener("click", async () => {
+    const label = $("identity-label-input").value.trim() || "Local TruthHash Signer";
+    state.identity = await generateIdentity(label);
+    try {
+      localStorage.setItem(IDENTITY_STORAGE_KEY, JSON.stringify(state.identity));
+    } catch {
+      // Ignore storage quota errors
+    }
+    renderIdentity();
+  });
+
+  $("copy-fp-btn").addEventListener("click", async () => {
+    if (!state.identity) return;
+    try {
+      await navigator.clipboard.writeText(state.identity.fingerprint);
+      $("copy-fp-btn").textContent = "Copied!";
+      setTimeout(() => ($("copy-fp-btn").textContent = "Copy Fingerprint"), 1500);
+    } catch {
+      // Clipboard fallback ignored
+    }
+  });
+
+  $("export-pub-btn").addEventListener("click", () => {
+    if (!state.identity) return;
+    downloadBlob(
+      JSON.stringify(
+        {
+          label: state.identity.label,
+          algorithm: state.identity.algorithm,
+          fingerprint: state.identity.fingerprint,
+          publicKeyJwk: state.identity.publicKeyJwk,
+        },
+        null,
+        2
+      ),
+      `truthhash-public-key-${state.identity.fingerprint.slice(0, 12)}.json`
+    );
+  });
+
+  ensureIdentity();
+}
+
+init();

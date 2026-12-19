@@ -1,0 +1,14 @@
+{
+  "name": "truthhash",
+  "version": "1.0.0",
+  "description": "Zero-server cryptographic authenticity & byte-level tamper-detection engine (RFC 6962 style domain-separated Merkle Tree + ECDSA P-256).",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "serve": "python3 -m http.server 8080 --directory ."
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
