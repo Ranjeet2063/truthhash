@@ -199,33 +199,33 @@
         </div>
         <div class="price-card featured">
           <strong>Pro</strong>
-          <div class="price">$19<span>/mo Founding (reg. $29)</span></div>
+          <div class="price">19 USDT<span>/mo Founding (reg. 29)</span></div>
           <ul class="price-list">
             <li>Unlimited signed certificates</li>
             <li>Branded audit PDFs &amp; SVG badges</li>
             <li>Key backup &amp; pinned signers</li>
           </ul>
-          <button class="btn btn-primary btn-sm" type="button" data-plan="pro">Launch Pro Pilot</button>
+          <button class="btn btn-primary btn-sm" type="button" data-plan="pro">Pay with USDT / Crypto</button>
         </div>
         <div class="price-card">
           <strong>Business API</strong>
-          <div class="price">$499<span>/mo</span></div>
+          <div class="price">499 USDT<span>/mo</span></div>
           <ul class="price-list">
             <li>Batch signing &amp; verify REST API</li>
             <li>Webhooks &amp; team key registry</li>
             <li>Tamper audit logs</li>
           </ul>
-          <button class="btn btn-secondary btn-sm" type="button" data-plan="api">Request API Access</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-plan="api">Pay with USDT / Crypto</button>
         </div>
         <div class="price-card">
           <strong>Enterprise</strong>
-          <div class="price">$2,500+<span>/mo</span></div>
+          <div class="price">2,500+ USDT<span>/mo</span></div>
           <ul class="price-list">
             <li>HSM / KMS key custody</li>
             <li>SOC 2 / HIPAA compliance exports</li>
             <li>Dedicated SLA &amp; onboarding</li>
           </ul>
-          <button class="btn btn-secondary btn-sm" type="button" data-plan="enterprise">Contact Sales</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-plan="enterprise">Contact / Pay Crypto</button>
         </div>
       </div>
     </section>
@@ -235,29 +235,41 @@
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h3 id="checkout-title" style="margin:0;">TruthHash Pro — Founding US Offer</h3>
-          <div class="muted" id="checkout-price">$19/mo locked in (regularly $29/mo)</div>
+          <h3 id="checkout-title" style="margin:0;">TruthHash Pro — Crypto Checkout</h3>
+          <div class="muted" id="checkout-price">19 USDT / month (Founding Offer)</div>
         </div>
         <button class="modal-close" id="checkout-close-btn" type="button" aria-label="Close">×</button>
       </div>
       <p class="muted" id="checkout-desc" style="margin:10px 0 12px;">
-        Enter your details below to receive your activation link &amp; USD invoice (card / ACH / corporate invoicing supported).
+        Crypto-only payment (USDT / USDC). Send the exact amount on your chosen network, then submit your Transaction Hash below for activation.
       </p>
       <div class="field">
-        <label for="checkout-company">Company / Firm Name</label>
-        <input id="checkout-company" type="text" placeholder="e.g. Acme Title &amp; Escrow LLC" />
+        <label for="checkout-network">Select Network &amp; Stablecoin</label>
+        <select id="checkout-network">
+          <option value="trc20">USDT (TRC20 — Tron)</option>
+          <option value="base">USDT / USDC (Base)</option>
+          <option value="erc20">USDT (ERC20 — Ethereum)</option>
+          <option value="stellar">USDC (Stellar Network)</option>
+        </select>
       </div>
       <div class="field">
-        <label for="checkout-email">Work Email</label>
+        <label for="checkout-wallet">Public Receiving Wallet Address</label>
+        <div style="display:flex; gap:8px;">
+          <input id="checkout-wallet" type="text" class="mono" readonly value="Request address via email below" />
+          <button class="btn btn-secondary btn-sm" id="checkout-copy-wallet-btn" type="button">Copy</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="checkout-email">Your Work Email (for license activation)</label>
         <input id="checkout-email" type="email" placeholder="you@company.com" />
       </div>
       <div class="field">
-        <label for="checkout-notes">Optional Notes (team size / volume)</label>
-        <input id="checkout-notes" type="text" placeholder="e.g. 5 team members, monthly invoices" />
+        <label for="checkout-txhash">Transaction Hash / TxID (after sending)</label>
+        <input id="checkout-txhash" type="text" class="mono" placeholder="Paste blockchain Tx hash here..." />
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:16px;">
-        <button class="btn btn-primary btn-sm" id="checkout-submit-btn" type="button">Request Invoice &amp; Activate</button>
-        <button class="btn btn-secondary btn-sm" id="checkout-copy-btn" type="button">Copy Sales Email</button>
+        <button class="btn btn-primary btn-sm" id="checkout-submit-btn" type="button">Confirm Payment &amp; Activate</button>
+        <button class="btn btn-secondary btn-sm" id="checkout-copy-btn" type="button">Copy Support Email</button>
       </div>
       <div class="muted" id="checkout-status" style="margin-top:10px; font-size:0.82rem;"></div>
     </div>

@@ -431,33 +431,49 @@ function init() {
 
   const CHECKOUT_CONFIG = {
     salesEmail: "guptakumarranjeet150@gmail.com",
-    // Paste live Lemon Squeezy or Paddle checkout URLs here to enable instant card payment:
-    paymentLinks: {
-      pro: "",
-      api: "",
-      enterprise: "",
+    // Paste ONLY your PUBLIC receiving wallet addresses below (NEVER paste private keys or recovery phrases):
+    cryptoWallets: {
+      trc20: "",
+      base: "",
+      erc20: "",
+      stellar: "",
+    },
+    networkLabels: {
+      trc20: "USDT (TRC20 — Tron)",
+      base: "USDT / USDC (Base)",
+      erc20: "USDT (ERC20 — Ethereum)",
+      stellar: "USDC (Stellar Network)",
     },
     plans: {
       pro: {
-        title: "TruthHash Pro — Founding US Offer",
-        price: "$19/mo locked in (regularly $29/mo)",
-        desc: "Unlimited signed certificates, branded audit PDFs, downloadable SVG proof badges, and pinned signer keys.",
+        title: "TruthHash Pro — Crypto Checkout",
+        price: "19 USDT / month (Founding Offer, reg. 29 USDT)",
+        desc: "Crypto-only payment (USDT / USDC). Send the exact amount on your chosen network, then submit your Transaction Hash below.",
       },
       api: {
-        title: "TruthHash Business API",
-        price: "$499/mo (USD)",
-        desc: "Batch signing & verification REST API, webhooks, team key registry, and tamper audit logs.",
+        title: "TruthHash Business API — Crypto Checkout",
+        price: "499 USDT / month",
+        desc: "Batch signing & verification REST API, webhooks, team key registry, and tamper audit logs. Paid in USDT / USDC.",
       },
       enterprise: {
-        title: "TruthHash Enterprise",
-        price: "$2,500+/mo (Custom USD)",
-        desc: "HSM / KMS key custody, SOC 2 & HIPAA compliance exports, dedicated onboarding, and SLA.",
+        title: "TruthHash Enterprise — Crypto Checkout",
+        price: "2,500+ USDT / month",
+        desc: "HSM / KMS key custody, SOC 2 & HIPAA compliance exports, dedicated onboarding, and SLA. Paid in USDT / USDC.",
       },
     },
   };
 
   let activePlanKey = "pro";
   const modal = $("checkout-modal");
+  const networkSelect = $("checkout-network");
+  const walletInput = $("checkout-wallet");
+
+  function syncWalletDisplay() {
+    const net = networkSelect.value;
+    const addr = (CHECKOUT_CONFIG.cryptoWallets[net] || "").trim();
+    walletInput.value = addr || "Pending wallet setup — click Confirm to request address";
+    $("checkout-copy-wallet-btn").disabled = !addr;
+  }
 
   function openCheckout(planKey) {
     activePlanKey = CHECKOUT_CONFIG.plans[planKey] ? planKey : "pro";
@@ -466,16 +482,15 @@ function init() {
     $("checkout-price").textContent = plan.price;
     $("checkout-desc").textContent = plan.desc;
     $("checkout-status").textContent = "";
-    const hasLink = Boolean(CHECKOUT_CONFIG.paymentLinks[activePlanKey]);
-    $("checkout-submit-btn").textContent = hasLink
-      ? "Continue to Secure Checkout"
-      : "Request Invoice & Activate";
+    syncWalletDisplay();
     modal.hidden = false;
   }
 
   function closeCheckout() {
     modal.hidden = true;
   }
+
+  networkSelect.addEventListener("change", syncWalletDisplay);
 
   document.querySelectorAll("[data-plan]").forEach((btn) => {
     btn.addEventListener("click", () => openCheckout(btn.dataset.plan));
@@ -489,22 +504,29 @@ function init() {
     if (e.key === "Escape" && !modal.hidden) closeCheckout();
   });
 
+  $("checkout-copy-wallet-btn").addEventListener("click", async () => {
+    const addr = (CHECKOUT_CONFIG.cryptoWallets[networkSelect.value] || "").trim();
+    if (!addr) return;
+    try {
+      await navigator.clipboard.writeText(addr);
+      $("checkout-status").textContent = `Copied ${CHECKOUT_CONFIG.networkLabels[networkSelect.value]} address!`;
+    } catch {
+      $("checkout-status").textContent = `Address: ${addr}`;
+    }
+  });
+
   $("checkout-submit-btn").addEventListener("click", () => {
     const plan = CHECKOUT_CONFIG.plans[activePlanKey];
-    const directUrl = CHECKOUT_CONFIG.paymentLinks[activePlanKey];
-    if (directUrl) {
-      window.open(directUrl, "_blank", "noopener,noreferrer");
-      return;
-    }
-    const company = $("checkout-company").value.trim() || "Not specified";
+    const net = networkSelect.value;
+    const netLabel = CHECKOUT_CONFIG.networkLabels[net] || net;
     const buyerEmail = $("checkout-email").value.trim() || "Not specified";
-    const notes = $("checkout-notes").value.trim() || "—";
-    const subject = encodeURIComponent(`TruthHash Order Request — ${plan.title}`);
+    const txHash = $("checkout-txhash").value.trim() || "Requesting receiving wallet address";
+    const subject = encodeURIComponent(`TruthHash Crypto Payment — ${plan.title} (${netLabel})`);
     const body = encodeURIComponent(
-      `Hi Ranjeet,\n\nI would like to activate ${plan.title} (${plan.price}).\n\nCompany: ${company}\nWork Email: ${buyerEmail}\nNotes: ${notes}\n\nPlease send the USD payment/invoice link.\n`
+      `Hi Ranjeet,\n\nI am activating ${plan.title} (${plan.price}) via crypto only.\n\nNetwork: ${netLabel}\nWork Email: ${buyerEmail}\nTx Hash / Status: ${txHash}\n\nPlease confirm and activate my license.\n`
     );
     window.location.href = `mailto:${CHECKOUT_CONFIG.salesEmail}?subject=${subject}&body=${body}`;
-    $("checkout-status").textContent = `Opening your email client to send your order request to ${CHECKOUT_CONFIG.salesEmail}.`;
+    $("checkout-status").textContent = `Opening your email client to confirm payment with ${CHECKOUT_CONFIG.salesEmail}.`;
   });
 
   $("checkout-copy-btn").addEventListener("click", async () => {
