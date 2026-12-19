@@ -12,6 +12,7 @@
  */
 
 import http from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
   ALGORITHM_NAME,
@@ -27,12 +28,22 @@ import { generateProofBadgeSvg } from "./badge.js";
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MiB
 
-function sendJson(res, statusCode, payload) {
+function timingEqualStrings(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function sendJson(res, statusCode, payload, allowedOrigin = "*") {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
-    "Access-Control-Allow-Origin": "*",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Headers": "Content-Type, x-api-key",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   });
@@ -43,20 +54,25 @@ function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
+    let settled = false;
 
     req.on("data", (chunk) => {
+      if (settled) return;
       total += chunk.length;
       if (total > maxBytes) {
+        settled = true;
+        req.pause();
         const err = new Error("Request payload exceeds maximum allowed size.");
         err.statusCode = 413;
         reject(err);
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
 
     req.on("end", () => {
+      if (settled) return;
+      settled = true;
       const raw = Buffer.concat(chunks).toString("utf8").trim();
       if (!raw) {
         resolve({});
@@ -71,7 +87,11 @@ function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
       }
     });
 
-    req.on("error", reject);
+    req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -87,11 +107,14 @@ function decodePayloadBytes(body) {
   throw err;
 }
 
-export function createTruthHashServer({ apiKey = process.env.TRUTHHASH_API_KEY || "" } = {}) {
+export function createTruthHashServer({
+  apiKey = process.env.TRUTHHASH_API_KEY || "",
+  allowedOrigin = process.env.ALLOWED_ORIGIN || "*",
+} = {}) {
   return http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
       res.writeHead(204, {
-        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Origin": allowedOrigin,
         "Access-Control-Allow-Headers": "Content-Type, x-api-key",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       });
@@ -109,14 +132,14 @@ export function createTruthHashServer({ apiKey = process.env.TRUTHHASH_API_KEY |
         version: FORMAT_VERSION,
         algorithm: ALGORITHM_NAME,
         merkleAlgorithm: MERKLE_ALGORITHM,
-      });
+      }, allowedOrigin);
       return;
     }
 
     if (apiKey) {
-      const provided = req.headers["x-api-key"];
-      if (provided !== apiKey) {
-        sendJson(res, 401, { ok: false, error: "Unauthorized: invalid or missing x-api-key header." });
+      const provided = typeof req.headers["x-api-key"] === "string" ? req.headers["x-api-key"] : "";
+      if (!timingEqualStrings(provided, apiKey)) {
+        sendJson(res, 401, { ok: false, error: "Unauthorized: invalid or missing x-api-key header." }, allowedOrigin);
         return;
       }
     }
@@ -127,7 +150,7 @@ export function createTruthHashServer({ apiKey = process.env.TRUTHHASH_API_KEY |
         const identity = await generateIdentity(
           typeof body.label === "string" && body.label.trim() ? body.label.trim() : "TruthHash API Signer"
         );
-        sendJson(res, 201, { ok: true, identity });
+        sendJson(res, 201, { ok: true, identity }, allowedOrigin);
         return;
       }
 
@@ -135,7 +158,7 @@ export function createTruthHashServer({ apiKey = process.env.TRUTHHASH_API_KEY |
         const body = await readJsonBody(req);
         const bytes = decodePayloadBytes(body);
         if (!body.identity || !body.identity.privateKeyJwk || !body.identity.publicKeyJwk) {
-          sendJson(res, 400, { ok: false, error: "Missing valid 'identity' object with publicKeyJwk and privateKeyJwk." });
+          sendJson(res, 400, { ok: false, error: "Missing valid 'identity' object with publicKeyJwk and privateKeyJwk." }, allowedOrigin);
           return;
         }
         const chunkSize =
@@ -163,7 +186,7 @@ export function createTruthHashServer({ apiKey = process.env.TRUTHHASH_API_KEY |
           });
         }
 
-        sendJson(res, 200, { ok: true, certificate, badgeSvg });
+        sendJson(res, 200, { ok: true, certificate, badgeSvg }, allowedOrigin);
         return;
       }
 
@@ -171,7 +194,7 @@ export function createTruthHashServer({ apiKey = process.env.TRUTHHASH_API_KEY |
         const body = await readJsonBody(req);
         const bytes = decodePayloadBytes(body);
         if (!body.certificate) {
-          sendJson(res, 400, { ok: false, error: "Missing 'certificate' object." });
+          sendJson(res, 400, { ok: false, error: "Missing 'certificate' object." }, allowedOrigin);
           return;
         }
         const result = await verifyFile({
@@ -182,14 +205,14 @@ export function createTruthHashServer({ apiKey = process.env.TRUTHHASH_API_KEY |
               ? body.pinnedFingerprint.trim()
               : null,
         });
-        sendJson(res, 200, { ok: true, result });
+        sendJson(res, 200, { ok: true, result }, allowedOrigin);
         return;
       }
 
-      sendJson(res, 404, { ok: false, error: "Not found." });
+      sendJson(res, 404, { ok: false, error: "Not found." }, allowedOrigin);
     } catch (err) {
       const code = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
-      sendJson(res, code, { ok: false, error: err?.message || "Internal server error." });
+      sendJson(res, code, { ok: false, error: err?.message || "Internal server error." }, allowedOrigin);
     }
   });
 }

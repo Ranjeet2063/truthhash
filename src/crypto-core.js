@@ -229,10 +229,26 @@ export async function verifyInclusionProof(proof) {
   return constantTimeEqualHex(bytesToHex(current), proof.root);
 }
 
+export function validatePublicKeyJwk(publicKeyJwk) {
+  if (
+    !publicKeyJwk ||
+    typeof publicKeyJwk !== "object" ||
+    publicKeyJwk.kty !== "EC" ||
+    publicKeyJwk.crv !== "P-256" ||
+    typeof publicKeyJwk.x !== "string" ||
+    !publicKeyJwk.x ||
+    typeof publicKeyJwk.y !== "string" ||
+    !publicKeyJwk.y
+  ) {
+    throw new Error("Invalid EC P-256 publicKeyJwk.");
+  }
+}
+
 /**
  * Compute SHA-256 fingerprint of an exported public key (canonical JWK JSON).
  */
 export async function computeKeyFingerprint(publicKeyJwk) {
+  validatePublicKeyJwk(publicKeyJwk);
   const normalized = {
     crv: publicKeyJwk.crv,
     kty: publicKeyJwk.kty,
