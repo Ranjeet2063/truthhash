@@ -5,6 +5,7 @@ import {
   signFile,
   verifyFile,
 } from "./crypto-core.js";
+import { generateProofBadgeSvg } from "./badge.js";
 
 const IDENTITY_STORAGE_KEY = "truthhash.identity.v1";
 
@@ -105,12 +106,23 @@ async function ensureIdentity() {
   renderIdentity();
 }
 
-function renderSignOutput(cert, elapsedMs) {
+async function renderSignOutput(cert, elapsedMs) {
   const { payload } = cert;
   const box = $("sign-output");
+  const badgeSvg = await generateProofBadgeSvg({
+    fileName: payload.file.name,
+    merkleRoot: payload.file.merkleRoot,
+    signerFingerprint: payload.issuer.fingerprint,
+    issuedAt: payload.issuedAt,
+    verified: true,
+  });
+  state.lastBadgeSvg = badgeSvg;
   box.className = "result-box verified";
   box.innerHTML = `
     <div class="result-title">✅ Certified &amp; Signed in ${elapsedMs.toFixed(1)} ms</div>
+    <div style="margin: 12px 0; max-width: 100%; overflow: hidden; border-radius: 10px;">
+      ${badgeSvg.replace('width="520" height="140"', 'style="width:100%;height:auto;display:block;"')}
+    </div>
     <div class="kv">
       <div class="kv-label">File</div><div>${escapeHtml(payload.file.name)} (${formatBytes(payload.file.byteLength)})</div>
       <div class="kv-label">Merkle Root</div><div class="mono">${escapeHtml(payload.file.merkleRoot)}</div>
@@ -121,6 +133,7 @@ function renderSignOutput(cert, elapsedMs) {
     </div>
   `;
   $("download-cert-btn").disabled = false;
+  $("download-badge-btn").disabled = false;
   $("send-to-verify-btn").disabled = false;
   $("tamper-test-btn").disabled = false;
   $("print-cert-btn").disabled = false;
@@ -225,7 +238,7 @@ async function runSign() {
   const elapsed = performance.now() - t0;
 
   state.lastCert = cert;
-  renderSignOutput(cert, elapsed);
+  await renderSignOutput(cert, elapsed);
 }
 
 function loadSampleInvoice() {
@@ -336,6 +349,15 @@ function init() {
     downloadBlob(
       JSON.stringify(state.lastCert, null, 2),
       `${state.signFileName || "file"}.truthhash.json`
+    );
+  });
+
+  $("download-badge-btn").addEventListener("click", () => {
+    if (!state.lastBadgeSvg) return;
+    downloadBlob(
+      state.lastBadgeSvg,
+      `${state.signFileName || "file"}.truthhash-badge.svg`,
+      "image/svg+xml"
     );
   });
 

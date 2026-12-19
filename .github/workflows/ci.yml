@@ -17,6 +17,7 @@ jobs:
       - name: Syntax check
         run: |
           node --check src/crypto-core.js
+          node --check src/badge.js
           node --check src/app.js
       - name: Run cryptographic invariant tests
         run: npm test
