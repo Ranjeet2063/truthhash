@@ -6,8 +6,13 @@ import {
   verifyFile,
 } from "./crypto-core.js";
 import { generateProofBadgeSvg } from "./badge.js";
+import { verifyLicenseKey } from "./license.js";
 
 const IDENTITY_STORAGE_KEY = "truthhash.identity.v1";
+const TRIAL_STORAGE_KEY = "truthhash.trial.v1";
+const LICENSE_STORAGE_KEY = "truthhash.license.v1";
+const TRIAL_MAX_DAYS = 7;
+const TRIAL_MAX_SIGNS = 3;
 
 const state = {
   identity: null,
@@ -215,13 +220,108 @@ function renderVerifyOutput(result, cert) {
   `;
 }
 
-async function runSign() {
+function getTrialState() {
+  try {
+    const raw = localStorage.getItem(TRIAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Number.isFinite(parsed?.startedAtMs) && Number.isFinite(parsed?.signsUsed)) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  const fresh = { startedAtMs: Date.now(), signsUsed: 0 };
+  try {
+    localStorage.setItem(TRIAL_STORAGE_KEY, JSON.stringify(fresh));
+  } catch {
+    // Ignore storage errors
+  }
+  return fresh;
+}
+
+function saveTrialState(trial) {
+  try {
+    localStorage.setItem(TRIAL_STORAGE_KEY, JSON.stringify(trial));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function checkSigningAccess() {
+  const savedKey = (() => {
+    try {
+      return localStorage.getItem(LICENSE_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  })();
+
+  if (savedKey && state.identity?.publicKeyJwk) {
+    // Note: in production, replace with the pinned TruthHash authority publicKeyJwk.
+    const issuerPub = state.licenseIssuerPublicKeyJwk || state.identity.publicKeyJwk;
+    const lic = await verifyLicenseKey({ licenseKey: savedKey, issuerPublicKeyJwk: issuerPub });
+    if (lic.valid) {
+      return { allowed: true, mode: "licensed", message: `✅ ${lic.message}`, daysRemaining: lic.daysRemaining };
+    }
+    if (lic.status === "EXPIRED") {
+      return { allowed: false, mode: "expired", message: `🔒 ${lic.message}` };
+    }
+  }
+
+  const trial = getTrialState();
+  const elapsedDays = (Date.now() - trial.startedAtMs) / (24 * 60 * 60 * 1000);
+  const daysLeft = Math.max(0, Math.ceil(TRIAL_MAX_DAYS - elapsedDays));
+  const signsLeft = Math.max(0, TRIAL_MAX_SIGNS - trial.signsUsed);
+
+  if (elapsedDays >= TRIAL_MAX_DAYS || signsLeft <= 0) {
+    return {
+      allowed: false,
+      mode: "expired",
+      message: "🔒 Free Trial Expired — Pay 19 USDT/mo to continue signing certificates.",
+    };
+  }
+  return {
+    allowed: true,
+    mode: "trial",
+    message: `Free Trial: ${daysLeft} day(s) & ${signsLeft} certificate(s) remaining`,
+  };
+}
+
+async function refreshLicenseBar() {
+  const bar = $("license-bar");
+  const txt = $("license-status-text");
+  if (!bar || !txt) return;
+  const access = await checkSigningAccess();
+  bar.classList.remove("expired", "licensed");
+  if (access.mode === "expired") bar.classList.add("expired");
+  if (access.mode === "licensed") bar.classList.add("licensed");
+  txt.textContent = access.message;
+  return access;
+}
+
+async function runSign({ isDemo = false } = {}) {
   if (!state.signFileBytes) {
     $("sign-output").className = "result-box failed";
     $("sign-output").innerHTML = `<div class="result-title">⚠️ Select a file first</div><div class="muted">Upload a file or click "Use Sample Invoice".</div>`;
     return;
   }
   await ensureIdentity();
+
+  if (!isDemo) {
+    const access = await refreshLicenseBar();
+    if (!access.allowed) {
+      $("sign-output").className = "result-box failed";
+      $("sign-output").innerHTML = `<div class="result-title">🔒 Trial / License Expired</div><div>${escapeHtml(access.message)}</div>`;
+      $("download-cert-btn").disabled = true;
+      $("download-badge-btn").disabled = true;
+      const modal = $("checkout-modal");
+      if (modal) modal.hidden = false;
+      return;
+    }
+  }
+
   const chunkSize = Number($("sign-chunk-size").value) || 65536;
   const note = $("sign-note").value.trim();
 
@@ -236,6 +336,13 @@ async function runSign() {
     note,
   });
   const elapsed = performance.now() - t0;
+
+  if (!isDemo) {
+    const trial = getTrialState();
+    trial.signsUsed += 1;
+    saveTrialState(trial);
+    await refreshLicenseBar();
+  }
 
   state.lastCert = cert;
   await renderSignOutput(cert, elapsed);
@@ -297,7 +404,7 @@ async function runVerify() {
 async function runLiveTamperDemo() {
   $("sign-chunk-size").value = "16384";
   loadSampleInvoice();
-  await runSign();
+  await runSign({ isDemo: true });
   if (!state.signFileBytes || !state.lastCert) return;
 
   // Flip 1 single bit in chunk #1 (around byte 22000) to simulate invoice tampering
@@ -341,7 +448,7 @@ function init() {
   });
 
   $("sign-sample-btn").addEventListener("click", loadSampleInvoice);
-  $("sign-action-btn").addEventListener("click", runSign);
+  $("sign-action-btn").addEventListener("click", () => runSign());
   $("verify-action-btn").addEventListener("click", runVerify);
 
   $("download-cert-btn").addEventListener("click", () => {
@@ -538,7 +645,31 @@ function init() {
     }
   });
 
-  ensureIdentity();
+  $("apply-license-btn").addEventListener("click", async () => {
+    const key = $("license-key-input").value.trim();
+    if (!key) {
+      $("license-status-text").textContent = "⚠️ Paste a TH1... license key first.";
+      return;
+    }
+    try {
+      localStorage.setItem(LICENSE_STORAGE_KEY, key);
+    } catch {
+      // Ignore storage errors
+    }
+    await ensureIdentity();
+    const access = await refreshLicenseBar();
+    if (access.mode === "trial") {
+      try {
+        localStorage.removeItem(LICENSE_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+      $("license-bar").classList.add("expired");
+      $("license-status-text").textContent = "⚠️ Invalid or unrecognized license key.";
+    }
+  });
+
+  ensureIdentity().then(refreshLicenseBar);
 }
 
 init();

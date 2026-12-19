@@ -37,6 +37,15 @@
     </section>
 
     <section class="workbench" id="workbench">
+      <div class="license-bar no-print" id="license-bar">
+        <div id="license-status-text" style="font-size:0.88rem; font-weight:600;">Free Trial: 7 days / 3 certificates remaining</div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input id="license-key-input" type="text" class="mono" placeholder="Paste TH1... license key" style="padding:6px 10px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:0.78rem; width:210px;" />
+          <button class="btn btn-secondary btn-sm" id="apply-license-btn" type="button">Activate</button>
+          <button class="btn btn-primary btn-sm" type="button" data-plan="pro">Upgrade (19 USDT)</button>
+        </div>
+      </div>
+
       <div class="tabs no-print" role="tablist">
         <button class="tab-btn active" data-tab="sign" role="tab">1. Sign &amp; Certify File</button>
         <button class="tab-btn" data-tab="verify" role="tab">2. Verify &amp; Detect Tampering</button>

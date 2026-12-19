@@ -194,6 +194,31 @@ a {
   margin-bottom: 54px;
 }
 
+.license-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.license-bar.expired {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: var(--danger-bg);
+  color: #fecaca;
+}
+
+.license-bar.licensed {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: var(--success-bg);
+  color: #a7f3d0;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
